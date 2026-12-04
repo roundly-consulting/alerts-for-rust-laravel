@@ -14,6 +14,9 @@ use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
 use serde_json::{Value, json};
 
+/// A stored identity (a `char(64)` column, padded on PostgreSQL when shorter).
+const HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
 fn now() -> laravel::time::Timestamp {
     laravel::now().timestamp()
 }
@@ -207,14 +210,14 @@ async fn an_unregistered_check_keeps_its_identity_until_its_meta_changes(app: Ap
         notifiable_id: team.id,
         health_check: "gone",
         frequency: Some("* * * * *"),
-        identity_hash: Some("abc"),
+        identity_hash: Some(HASH),
     })
     .await?;
     let health = OwnerHealth::new(common::owner(&team));
     let kept = health
         .reconfigure(row, ReconfigureHealthCheck::new().throttle(2, 2))
         .await?;
-    assert_eq!(kept.identity_hash.as_deref(), Some("abc"));
+    assert_eq!(kept.identity_hash.as_deref(), Some(HASH));
     let kept = HealthCheck::query()
         .find(kept.id)
         .await?
