@@ -1,62 +1,69 @@
 //! The README's usage example, run as written.
 
-use std::sync::Arc;
+mod common;
 
-use laravel::testing::prelude::*;
-use package_template_for_rust_laravel::{
-    PackageTemplateApi, PackageTemplateFake, PackageTemplateServiceProvider, package_template,
+use alerts_for_rust_laravel::{
+    AlertOwner, AlertsServiceProvider, DatabaseCheck, HasHealthChecks, HttpPingCheck, ReportScope, async_trait, health,
 };
-use package_toolkit_for_rust_laravel::locale;
+use common::User;
+use laravel::foundation::ApplicationBuilder;
+use laravel::http::client;
+use laravel::model::{create, model};
+use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
+
+#[model(table = "teams", morph = "readme_team")]
+struct Team {
+    id: i64,
+    #[default]
+    name: String,
+    created_at: Option<Timestamp>,
+    updated_at: Option<Timestamp>,
+}
+
+#[async_trait]
+impl AlertOwner for Team {
+    type Recipient = User;
+
+    async fn alert_recipients(&self, _group: Option<&str>) -> laravel::Result<Vec<User>> {
+        User::query().filter(User::team_id.eq(self.id)).get().await
+    }
+}
+
+impl HasHealthChecks for Team {}
+
+#[rustfmt::skip]
+fn configure() -> ApplicationBuilder {
+    common::configure_with(
+        AlertsServiceProvider::new()
+            .check(DatabaseCheck::default())
+            .check(HttpPingCheck::new("https://api.example.com").timeout(5).slower_than(800))
+            .owner::<Team>(),
+    )
+}
 
 fn create() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider).create()
+    configure().create()
 }
 
-fn create_repeating() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "2")])
-        .create()
-}
-
+#[rustfmt::skip]
 #[laravel::test(app = create)]
 async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
     let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada!");
+    let http = client::fake().with("api.example.com/*", 503);
+    let team = create!(Team { name: "Ops" }).await?;
 
-    locale::set("sk");
-    assert_eq!(package_template().await?.greet("Ada").await?, "Ahoj, Ada!");
+    team.monitor_check("http_ping_check").await?
+        .every_five_minutes()
+        .fail_after(3)                                    // open an alert only after 3 failures in a row
+        .save().await?;
+
+    let result = team.health().run("http_ping_check").await?;         // or run it now: a CheckResult
+    let healthy = health().await?.report(ReportScope::new()).await?.is_healthy(); // across every scheduled check
+
+    assert!(!result.is_ok());
+    assert!(healthy, "one failure stays under the flap gate");
+    assert_eq!(team.alerts().count().await?, 0);
+    drop(http);
     Ok(())
-}
-
-#[laravel::test(app = create_repeating)]
-async fn the_greeting_repeats_as_configured(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada! Hello, Ada!");
-    Ok(())
-}
-
-#[laravel::test(app = create)]
-async fn the_fake_records_calls(app: Application) -> laravel::Result<()> {
-    let fake = Arc::new(PackageTemplateFake::default());
-    app.swap_as(fake.clone() as Arc<dyn PackageTemplateApi>);
-    fake.assert_nothing_greeted();
-
-    assert_eq!(package_template().await?.greet("Ada").await?, "greeted Ada");
-    fake.assert_greeted("Ada");
-    assert_eq!(fake.greeted(), vec!["Ada".to_owned()]);
-    Ok(())
-}
-
-#[test]
-#[should_panic(expected = "wasn't greeted")]
-fn the_fake_fails_on_a_missing_call() {
-    PackageTemplateFake::default().assert_greeted("Ada");
-}
-
-#[test]
-#[should_panic(expected = "PACKAGE_TEMPLATE_REPEAT")]
-fn an_out_of_range_setting_stops_the_app() {
-    let _ = testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "9")])
-        .create();
 }

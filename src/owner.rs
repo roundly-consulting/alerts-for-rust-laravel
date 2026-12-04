@@ -1,0 +1,259 @@
+//! Who gets told: the host models that own health checks ([`AlertOwner`]), their recipients and
+//! the packaged notification.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::{Arc, RwLock};
+
+use futures_util::future::BoxFuture;
+use laravel::mail::{self, Mailable, Message};
+use laravel::model::Model;
+use laravel::notification::ReceivesMail;
+use laravel::rate_limit::{self, Limit};
+use laravel::time::ToSpan;
+use package_toolkit_for_rust_laravel::reference::ModelRef;
+use package_toolkit_for_rust_laravel::{async_trait, translation};
+use serde_json::{Value, json};
+
+use crate::error::AlertsError;
+use crate::models::{Alert, HealthCheck};
+use crate::result::CheckResult;
+
+/// What one notification is about: a failing (or warning) run of a check, at an escalation
+/// level, for the channels the row resolved.
+#[derive(Debug, Clone)]
+pub struct AlertNotice {
+    /// The check key.
+    pub check: String,
+    /// The check's display name.
+    pub name: String,
+    /// The stored message of the result (empty when it has none).
+    pub message: String,
+    /// The channels resolved for this level (`notify_via_levels`, `notify_via`, or
+    /// `["mail", "database"]`).
+    pub channels: Vec<String>,
+    /// The escalation level being notified (0 without a policy).
+    pub level: i64,
+    /// The escalation group being notified (`None` for the owner's default recipients).
+    pub group: Option<String>,
+    /// The open alert.
+    pub alert: Alert,
+    /// The health check row.
+    pub row: HealthCheck,
+    /// The result being notified about.
+    pub result: CheckResult,
+}
+
+impl AlertNotice {
+    /// The mail subject (`alerts::notifications.subject`).
+    pub fn subject(&self) -> String {
+        translation::trans_with("alerts::notifications.subject", &[("name", &self.name)])
+    }
+
+    /// The mail's lines: the translated headline, then the message when there is one.
+    pub fn lines(&self) -> Vec<String> {
+        let mut lines = vec![translation::trans_with(
+            "alerts::notifications.line",
+            &[("name", &self.name)],
+        )];
+        if !self.message.is_empty() {
+            lines.push(self.message.clone());
+        }
+        lines
+    }
+
+    /// The notification's array form (PHP's `toArray()`): `{check, name, message}`.
+    pub fn to_value(&self) -> Value {
+        json!({ "check": self.check, "name": self.name, "message": self.message })
+    }
+
+    /// Whether `channel` is among the resolved channels.
+    pub fn via(&self, channel: &str) -> bool {
+        self.channels.iter().any(|resolved| resolved == channel)
+    }
+
+    /// Mails the packaged [`HealthCheckFailedMail`] to `recipient` when `mail` is among the
+    /// channels and the recipient has an address.
+    ///
+    /// # Errors
+    ///
+    /// When the mail can't be sent.
+    pub async fn mail<R: ReceivesMail + ?Sized>(&self, recipient: &R) -> laravel::Result<()> {
+        if !self.via("mail") {
+            return Ok(());
+        }
+        let Some(address) = recipient.mail_address() else {
+            return Ok(());
+        };
+        mail::to(address).send(HealthCheckFailedMail::from(self)).await?;
+        Ok(())
+    }
+}
+
+/// The packaged health-check-failed email (PHP's `HealthCheckFailedNotification` mail).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HealthCheckFailedMail {
+    /// The check key.
+    pub check: String,
+    /// The subject.
+    pub subject: String,
+    /// The body lines.
+    pub lines: Vec<String>,
+}
+
+impl From<&AlertNotice> for HealthCheckFailedMail {
+    fn from(notice: &AlertNotice) -> Self {
+        Self {
+            check: notice.check.clone(),
+            subject: notice.subject(),
+            lines: notice.lines(),
+        }
+    }
+}
+
+impl Mailable for HealthCheckFailedMail {
+    fn build(&self) -> laravel::Result<Message> {
+        Ok(Message::new().subject(&self.subject).text(self.lines.join("\n\n")))
+    }
+}
+
+/// A host model that owns health checks: it names the recipients of each escalation group and
+/// delivers the alert.
+///
+/// ```ignore
+/// #[async_trait]
+/// impl AlertOwner for Server {
+///     type Recipient = User;
+///
+///     async fn alert_recipients(&self, group: Option<&str>) -> laravel::Result<Vec<User>> {
+///         match group {
+///             Some("team") => User::query().filter(User::team_id.eq(self.team_id)).get().await,
+///             _ => Ok(User::query().filter(User::id.eq(self.owner_id)).get().await?),
+///         }
+///     }
+/// }
+///
+/// providers.add(AlertsServiceProvider::new().owner::<Server>());
+/// ```
+#[async_trait]
+pub trait AlertOwner: Model<Key = i64> {
+    /// Who receives alerts.
+    type Recipient: Model + ReceivesMail;
+
+    /// The recipients of `group`; `None` is the default group (everyone the owner alerts when
+    /// the row has no escalation policy).
+    async fn alert_recipients(&self, group: Option<&str>) -> laravel::Result<Vec<Self::Recipient>>;
+
+    /// Delivers `notice` to `recipient` (PHP's `Check::notification()` + send). The default mails
+    /// the packaged [`HealthCheckFailedMail`] when `mail` is among the channels; override it for
+    /// other channels (`database`, Slack, SMS) or your own message.
+    async fn send_alert(&self, recipient: &Self::Recipient, notice: &AlertNotice) -> laravel::Result<()> {
+        notice.mail(recipient).await
+    }
+}
+
+type Exists = Arc<dyn Fn(i64) -> BoxFuture<'static, laravel::Result<bool>> + Send + Sync>;
+type Notify =
+    Arc<dyn Fn(i64, Option<String>, Arc<AlertNotice>) -> BoxFuture<'static, Result<(), AlertsError>> + Send + Sync>;
+
+struct OwnerEntry {
+    exists: Exists,
+    notify: Notify,
+}
+
+/// The registered owner types, by morph name.
+#[derive(Default)]
+pub struct Owners {
+    entries: RwLock<BTreeMap<String, Arc<OwnerEntry>>>,
+}
+
+impl fmt::Debug for Owners {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Owners").field("types", &self.types()).finish()
+    }
+}
+
+impl Owners {
+    /// Registers `M` under its morph name.
+    pub fn register<M: AlertOwner>(&self) {
+        let entry = OwnerEntry {
+            exists: Arc::new(|id| {
+                Box::pin(async move {
+                    Ok(package_toolkit_for_rust_laravel::database::query::<M>()
+                        .find(id)
+                        .await?
+                        .is_some())
+                })
+            }),
+            notify: Arc::new(|id, group, notice| Box::pin(notify::<M>(id, group, notice))),
+        };
+        if let Ok(mut entries) = self.entries.write() {
+            entries.insert(M::META.morph.to_owned(), Arc::new(entry));
+        }
+    }
+
+    /// The registered morph names.
+    pub fn types(&self) -> Vec<String> {
+        self.entries
+            .read()
+            .map_or_default(|entries| entries.keys().cloned().collect())
+    }
+
+    fn entry(&self, kind: &str) -> Option<Arc<OwnerEntry>> {
+        self.entries.read().ok().and_then(|entries| entries.get(kind).cloned())
+    }
+
+    /// Whether `owner` is a registered type whose row exists.
+    pub(crate) async fn exists(&self, owner: &ModelRef) -> Result<bool, AlertsError> {
+        let (Some(entry), Ok(id)) = (self.entry(&owner.kind), owner.id.to_string().parse::<i64>()) else {
+            return Ok(false);
+        };
+        Ok((entry.exists)(id).await?)
+    }
+
+    /// Notifies `group`'s recipients of the row's owner. A recipient's failed delivery is
+    /// reported and the others still get theirs.
+    pub(crate) async fn notify(&self, notice: AlertNotice) -> Result<(), AlertsError> {
+        let owner = notice.row.owner();
+        let entry = self
+            .entry(&owner.kind)
+            .ok_or_else(|| AlertsError::InvalidOwner(owner.clone()))?;
+        let group = notice.group.clone();
+        (entry.notify)(notice.row.notifiable_id, group, Arc::new(notice)).await
+    }
+}
+
+async fn notify<M: AlertOwner>(id: i64, group: Option<String>, notice: Arc<AlertNotice>) -> Result<(), AlertsError> {
+    let owner = package_toolkit_for_rust_laravel::database::query::<M>()
+        .find(id)
+        .await?
+        .ok_or_else(|| AlertsError::InvalidOwner(notice.row.owner()))?;
+    let recipients = owner.alert_recipients(group.as_deref()).await?;
+    for recipient in &recipients {
+        let reference = ModelRef::new(
+            M::Recipient::META.morph,
+            M::Recipient::META.key.get(recipient).to_string(),
+        );
+        if let Err(error) = deliver(&owner, recipient, &reference, &notice).await {
+            laravel::report(error);
+        }
+    }
+    Ok(())
+}
+
+/// One recipient's delivery under the throttle: at most `max_attempts` per `decay_minutes` for
+/// one check, recipient and row (PHP's `RateLimiter::attempt` key).
+async fn deliver<M: AlertOwner>(
+    owner: &M,
+    recipient: &M::Recipient,
+    reference: &ModelRef,
+    notice: &AlertNotice,
+) -> laravel::Result<()> {
+    let key = format!("{}{}:{}:{}", notice.check, reference.kind, reference.id, notice.row.id);
+    let max_attempts = u32::try_from(notice.row.max_attempts.max(0)).unwrap_or(u32::MAX);
+    let limit = Limit::per(max_attempts, notice.row.decay_minutes.max(1).minutes());
+    if rate_limit::attempt(&key, limit).await?.is_err() {
+        return Ok(());
+    }
+    owner.send_alert(recipient, notice).await
+}
