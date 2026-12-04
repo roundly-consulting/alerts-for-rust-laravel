@@ -1038,7 +1038,7 @@ impl HealthApi for HealthFake {
         let before = state.silences.len();
         state
             .silences
-            .retain(|silence| silence.ends_at.is_none_or(|ends_at| ends_at >= cutoff));
+            .retain(|silence| cutoff.is_none_or(|cutoff| silence.ends_at.is_none_or(|ends_at| ends_at >= cutoff)));
         Ok(u64::try_from(before - state.silences.len()).unwrap_or_default())
     }
 }

@@ -241,19 +241,34 @@ async fn notify<M: AlertOwner>(id: i64, group: Option<String>, notice: Arc<Alert
     Ok(())
 }
 
-/// One recipient's delivery under the throttle: at most `max_attempts` per `decay_minutes` for
-/// one check, recipient and row (PHP's `RateLimiter::attempt` key).
+/// The longest throttle window jiff's minute arithmetic takes without overflowing.
+const MAX_DECAY_MINUTES: i64 = i32::MAX as i64;
+
+/// One recipient's delivery under the throttle: at most `max_attempts` deliveries per
+/// `decay_minutes` for one check, recipient and row (PHP's `RateLimiter::attempt` key). As in PHP,
+/// only a delivery counts: the throttle is checked first and spent after the send succeeded, so a
+/// failed send is tried again on the next failing run. A throttle of 0 attempts never delivers
+/// (PHP's `tooManyAttempts($key, 0)`).
 async fn deliver<M: AlertOwner>(
     owner: &M,
     recipient: &M::Recipient,
     reference: &ModelRef,
     notice: &AlertNotice,
 ) -> laravel::Result<()> {
-    let key = format!("{}{}:{}:{}", notice.check, reference.kind, reference.id, notice.row.id);
-    let max_attempts = u32::try_from(notice.row.max_attempts.max(0)).unwrap_or(u32::MAX);
-    let limit = Limit::per(max_attempts, notice.row.decay_minutes.max(1).minutes());
-    if rate_limit::attempt(&key, limit).await?.is_err() {
+    let Ok(max_attempts) = u32::try_from(notice.row.max_attempts) else {
+        return Ok(());
+    };
+    if max_attempts == 0 {
         return Ok(());
     }
-    owner.send_alert(recipient, notice).await
+    let key = format!("{}{}:{}:{}", notice.check, reference.kind, reference.id, notice.row.id);
+    let limit = Limit::per(
+        max_attempts,
+        notice.row.decay_minutes.clamp(1, MAX_DECAY_MINUTES).minutes(),
+    );
+    if rate_limit::check(&key, limit).await?.is_err() {
+        return Ok(());
+    }
+    owner.send_alert(recipient, notice).await?;
+    rate_limit::hit(&key, limit).await
 }

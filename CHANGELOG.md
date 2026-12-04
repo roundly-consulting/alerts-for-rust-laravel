@@ -22,3 +22,13 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
   wiring and the opt-in `/health` endpoint.
 - `HealthCheckFailed`, `HealthCheckRecovered` and `HealthCheckEscalated` events, the
   `HealthCheckJob`, the `HasHealthChecks` host trait and the in-memory `HealthFake`.
+
+### Fixed
+
+- A throttle of 0 attempts notifies nobody instead of panicking, and a huge `decay_minutes` is
+  clamped.
+- The notification throttle is spent only after a successful delivery, so a failed send is
+  retried on the next failing run.
+- A prune window reaching back before 1970 prunes nothing instead of panicking.
+- A tick that runs into the next minute no longer queues a row the next tick queues again
+  (`HealthCheck::is_due_at`).

@@ -26,8 +26,11 @@ impl PruneHealthCheckRuns {
             Some(days) => days,
             None => AlertsConfig::current().history_retention.get(),
         };
+        let Some(cutoff) = days_ago(crate::now(), days) else {
+            return Ok(0);
+        };
         Ok(HealthCheckRun::query()
-            .filter(HealthCheckRun::ran_at.lt(days_ago(crate::now(), days)))
+            .filter(HealthCheckRun::ran_at.lt(cutoff))
             .delete()
             .await?)
     }
@@ -56,9 +59,12 @@ impl PruneAlertSilences {
             Some(days) => days,
             None => AlertsConfig::current().silence_retention.get(),
         };
+        let Some(cutoff) = days_ago(crate::now(), days) else {
+            return Ok(0);
+        };
         Ok(AlertSilence::query()
             .filter(AlertSilence::ends_at.is_not_null())
-            .filter(AlertSilence::ends_at.lt(days_ago(crate::now(), days)))
+            .filter(AlertSilence::ends_at.lt(cutoff))
             .delete()
             .await?)
     }

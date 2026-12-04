@@ -111,11 +111,21 @@ impl HealthCheck {
     ///
     /// When the stored frequency isn't a valid cron expression.
     pub fn is_due(&self, since: Option<Timestamp>) -> Result<bool, AlertsError> {
+        self.is_due_at(since, crate::now())
+    }
+
+    /// Whether it is due at `now` or, with `since`, at any minute after it up to `now`. A tick
+    /// evaluates every row against its own `now`, so a tick that runs into the next minute never
+    /// queues a row the next tick queues again.
+    ///
+    /// # Errors
+    ///
+    /// When the stored frequency isn't a valid cron expression.
+    pub fn is_due_at(&self, since: Option<Timestamp>, now: Timestamp) -> Result<bool, AlertsError> {
         let Some(frequency) = &self.frequency else {
             return Ok(false);
         };
         let cron = CronSchedule::parse(frequency)?;
-        let now = crate::now();
         Ok(match since {
             Some(since) => cron.is_due_between(since, now),
             None => cron.is_due(now),
@@ -190,10 +200,14 @@ pub(crate) fn tag_list(tags: Option<&Value>) -> Vec<String> {
     }
 }
 
-/// `days` days before `now`.
-pub(crate) fn days_ago(now: Timestamp, days: i64) -> Timestamp {
-    now.checked_sub(SignedDuration::from_hours(days.saturating_mul(24)))
-        .unwrap_or(Timestamp::MIN)
+/// `days` days before `now`, or `None` when that lies before the Unix epoch: nothing stored is
+/// that old, so a prune with such a window has nothing to delete (and a cutoff no engine can
+/// represent is never sent to the database).
+pub(crate) fn days_ago(now: Timestamp, days: i64) -> Option<Timestamp> {
+    let seconds = days.checked_mul(86_400)?;
+    now.checked_sub(SignedDuration::from_secs(seconds))
+        .ok()
+        .filter(|cutoff| *cutoff >= Timestamp::UNIX_EPOCH)
 }
 
 /// The factory of [`HealthCheck`] rows.

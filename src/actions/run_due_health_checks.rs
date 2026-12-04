@@ -38,7 +38,7 @@ impl RunDueHealthChecks {
             .await?;
         let mut queued = 0;
         for row in rows {
-            match row.is_due(since) {
+            match row.is_due_at(since, now) {
                 Ok(true) => {
                     HealthCheckJob {
                         health_check_id: row.id,
