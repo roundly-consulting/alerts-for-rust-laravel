@@ -49,6 +49,12 @@ jobs:
         working-directory: ${{ github.event.repository.name }}
         run: cargo test --workspace --features "$FEATURES"
 
+      - name: Execute key-type tests
+        working-directory: ${{ github.event.repository.name }}
+        run: |
+          cargo test --features "$FEATURES,uuid-keys" --lib --test string_keys
+          cargo test --features "$FEATURES,ulid-keys" --lib --test string_keys
+
   coverage:
     name: Coverage (90 % lines)
     runs-on: ubuntu-latest
@@ -90,6 +96,11 @@ jobs:
         working-directory: ${{ github.event.repository.name }}
         run: cargo llvm-cov --workspace --features "$FEATURES" --fail-under-lines 90
 
+      # llvm-cov skips doctests: compile and run the doc examples too.
+      - name: Doctests
+        working-directory: ${{ github.event.repository.name }}
+        run: cargo test --doc --workspace --features "$FEATURES"
+
   # Real-engine leg: the same tests on PostgreSQL.
   test-pgsql:
     name: PostgreSQL
@@ -114,4 +125,7 @@ jobs:
         with: { workspaces: "${{ github.event.repository.name }}" }
       - working-directory: ${{ github.event.repository.name }}
         env: { DB_CONNECTION: pgsql, DATABASE_URL: "postgres://testing:secret@127.0.0.1:5432/testing" }
-        run: cargo test --workspace --features postgres
+        run: |
+          cargo test --workspace --features postgres
+          cargo test --features postgres,uuid-keys --test string_keys
+          cargo test --features postgres,ulid-keys --test string_keys
