@@ -31,12 +31,8 @@ impl Registries {
 }
 
 /// The owner's integer key.
-pub(crate) fn owner_id(owner: &ModelRef) -> Result<i64, AlertsError> {
-    owner
-        .id
-        .to_string()
-        .parse()
-        .map_err(|_| AlertsError::UnsupportedKey(format!("{}:{}", owner.kind, owner.id)))
+pub(crate) fn owner_id(owner: &ModelRef) -> Result<crate::OwnerId, AlertsError> {
+    crate::keys::of(owner).ok_or_else(|| AlertsError::UnsupportedKey(format!("{}:{}", owner.kind, owner.id)))
 }
 
 /// A map as PHP stores an array: an empty one is `[]`.

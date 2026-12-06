@@ -25,9 +25,10 @@ use crate::silences::SilenceSnapshot;
 ///
 /// # Errors
 ///
-/// When the provider isn't registered.
+/// [`NoApplication`](package_toolkit_for_rust_laravel::app::NoApplication) outside a running
+/// application (never a panic), or when the provider isn't registered.
 pub async fn health() -> Result<Inject<dyn HealthApi>, AlertsError> {
-    Ok(laravel::resolve::<dyn HealthApi>().await?)
+    Ok(package_toolkit_for_rust_laravel::app::resolve::<dyn HealthApi>().await?)
 }
 
 /// One owner's health checks (PHP's `Health::for($owner)`).

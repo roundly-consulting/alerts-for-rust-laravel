@@ -84,7 +84,7 @@ async fn holder(hash: &str) -> Result<Option<HealthCheck>, AlertsError> {
 /// the same discriminators.
 async fn adopt(
     owner: &ModelRef,
-    id: i64,
+    id: crate::OwnerId,
     key: &str,
     unique_by: &[String],
     discriminators: &Discriminators,
@@ -135,7 +135,7 @@ async fn replace(row: HealthCheck, settings: &Settings) -> Result<HealthCheck, A
 
 async fn insert(
     owner: &ModelRef,
-    id: i64,
+    id: crate::OwnerId,
     key: &str,
     settings: &Settings,
     hash: Option<&str>,
@@ -156,7 +156,7 @@ async fn insert(
 
 async fn insert_in_savepoint(
     owner: &ModelRef,
-    id: i64,
+    id: crate::OwnerId,
     key: &str,
     settings: &Settings,
     hash: &str,

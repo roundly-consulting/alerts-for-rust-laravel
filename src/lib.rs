@@ -33,6 +33,7 @@ mod handle;
 pub mod http;
 pub mod identity;
 pub mod jobs;
+mod keys;
 mod manager;
 pub mod models;
 pub mod options;
@@ -51,14 +52,20 @@ pub use config::AlertsConfig;
 pub use contract::HealthApi;
 pub use data::{ReconfigureHealthCheck, ReportScope, ScheduleHealthCheck};
 pub use enums::{Frequency, Status};
+#[doc(no_inline)]
+pub use enums_for_rust_laravel::Helpers;
 pub use error::AlertsError;
 pub use fake::{FakeCall, HealthFake};
 pub use handle::{OwnerHealth, PendingMonitor, Silences, escalation, health};
+pub use keys::{OwnerId, owner_key_type};
 pub use manager::HealthManager;
 pub use models::{Alert, AlertSilence, HealthCheck, HealthCheckRun};
 pub use owner::{AlertNotice, AlertOwner, HealthCheckFailedMail, Owners};
 /// `#[async_trait]`, for implementing [`Check`] and [`AlertOwner`] on host types.
 pub use package_toolkit_for_rust_laravel::async_trait;
+/// The owner reference the API takes, and the trait behind the enums' `label()` / `to_options()`,
+/// so hosts add neither crate for them.
+pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 pub use provider::AlertsServiceProvider;
 pub use report::{CheckStatus, HealthReport};
 pub use result::{CheckResult, MAX_STORED_MESSAGE_LENGTH, TRACE_FRAMES};

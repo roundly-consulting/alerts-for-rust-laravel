@@ -19,7 +19,7 @@ pub struct AlertSilence {
     /// The owner's morph name, or `None` for every owner.
     pub notifiable_type: Option<String>,
     /// The owner's key, or `None` for every owner.
-    pub notifiable_id: Option<i64>,
+    pub notifiable_id: Option<crate::OwnerId>,
     /// Why.
     pub reason: Option<String>,
     /// When it starts (`None` = at once).
@@ -68,7 +68,7 @@ pub mod scopes {
     }
 
     /// Global, or scoped to the owner `kind`/`id` (the owner part of the PHP `matching` scope).
-    pub fn reaching(kind: &str, id: i64) -> Condition {
+    pub fn reaching(kind: &str, id: crate::OwnerId) -> Condition {
         AlertSilence::notifiable_id.is_null()
             | (AlertSilence::notifiable_type.eq(kind) & AlertSilence::notifiable_id.eq(id))
     }
@@ -83,7 +83,7 @@ impl AlertSilenceFactory {
         create!(AlertSilence {
             key: fake.slug(),
             notifiable_type: None::<String>,
-            notifiable_id: None::<i64>,
+            notifiable_id: None::<crate::OwnerId>,
             reason: None::<String>,
             starts_at: None::<Timestamp>,
             ends_at: None::<Timestamp>,
@@ -99,7 +99,7 @@ impl AlertSilenceFactory {
 
     /// Scoped to one owner.
     #[must_use]
-    pub fn for_owner(self, kind: &str, id: i64) -> Self {
+    pub fn for_owner(self, kind: &str, id: crate::OwnerId) -> Self {
         let kind = kind.to_owned();
         self.state(move |silence, _| silence.notifiable_type(Some(kind.as_str())).notifiable_id(Some(id)))
     }

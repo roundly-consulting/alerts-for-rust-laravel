@@ -261,13 +261,13 @@ async fn resolve_owner(option: &str) -> Result<Result<ModelRef, String>, AlertsE
         return Ok(Err(format!("[{kind}] is not a registered alert owner.")));
     }
     let owner = ModelRef::new(kind.to_owned(), id.to_owned());
-    if id.parse::<i64>().is_err() || !owners.exists(&owner).await? {
+    let Some(key) = crate::keys::parse(id) else {
+        return Ok(Err(format!("No [{kind}] found with id [{id}].")));
+    };
+    if !owners.exists(&owner).await? {
         return Ok(Err(format!("No [{kind}] found with id [{id}].")));
     }
-    Ok(Ok(ModelRef::new(
-        kind.to_owned(),
-        id.parse::<i64>().unwrap_or_default(),
-    )))
+    Ok(Ok(ModelRef::new(kind.to_owned(), key)))
 }
 
 fn render(result: &CheckResult, console: &mut Console) {

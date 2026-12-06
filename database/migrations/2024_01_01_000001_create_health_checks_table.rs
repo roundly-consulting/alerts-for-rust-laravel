@@ -7,7 +7,13 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("health_checks", |table| {
             table.id();
+            // `ALERTS_KEY_TYPE`: the crate's `uuid-keys` / `ulid-keys` feature picks the column.
+            #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
             table.morphs("notifiable");
+            #[cfg(feature = "uuid-keys")]
+            table.uuid_morphs("notifiable");
+            #[cfg(feature = "ulid-keys")]
+            table.ulid_morphs("notifiable");
             table.string("health_check");
             table.string("frequency").nullable();
             // Quoted, as the PHP twin writes them: the schema golden compares the DDL default.

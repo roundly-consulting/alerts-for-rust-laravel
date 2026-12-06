@@ -15,6 +15,7 @@ use package_toolkit_for_rust_laravel::reference::ModelRef;
 use package_toolkit_for_rust_laravel::{async_trait, translation};
 use serde_json::{Value, json};
 
+use crate::OwnerId;
 use crate::error::AlertsError;
 use crate::models::{Alert, HealthCheck};
 use crate::result::CheckResult;
@@ -136,7 +137,7 @@ impl Mailable for HealthCheckFailedMail {
 /// providers.add(AlertsServiceProvider::new().owner::<Server>());
 /// ```
 #[async_trait]
-pub trait AlertOwner: Model<Key = i64> {
+pub trait AlertOwner: Model<Key = OwnerId> {
     /// Who receives alerts.
     type Recipient: Model + ReceivesMail;
 
@@ -152,9 +153,9 @@ pub trait AlertOwner: Model<Key = i64> {
     }
 }
 
-type Exists = Arc<dyn Fn(i64) -> BoxFuture<'static, laravel::Result<bool>> + Send + Sync>;
+type Exists = Arc<dyn Fn(OwnerId) -> BoxFuture<'static, laravel::Result<bool>> + Send + Sync>;
 type Notify =
-    Arc<dyn Fn(i64, Option<String>, Arc<AlertNotice>) -> BoxFuture<'static, Result<(), AlertsError>> + Send + Sync>;
+    Arc<dyn Fn(OwnerId, Option<String>, Arc<AlertNotice>) -> BoxFuture<'static, Result<(), AlertsError>> + Send + Sync>;
 
 struct OwnerEntry {
     exists: Exists,
@@ -205,7 +206,7 @@ impl Owners {
 
     /// Whether `owner` is a registered type whose row exists.
     pub(crate) async fn exists(&self, owner: &ModelRef) -> Result<bool, AlertsError> {
-        let (Some(entry), Ok(id)) = (self.entry(&owner.kind), owner.id.to_string().parse::<i64>()) else {
+        let (Some(entry), Some(id)) = (self.entry(&owner.kind), crate::keys::of(owner)) else {
             return Ok(false);
         };
         Ok((entry.exists)(id).await?)
@@ -223,7 +224,11 @@ impl Owners {
     }
 }
 
-async fn notify<M: AlertOwner>(id: i64, group: Option<String>, notice: Arc<AlertNotice>) -> Result<(), AlertsError> {
+async fn notify<M: AlertOwner>(
+    id: OwnerId,
+    group: Option<String>,
+    notice: Arc<AlertNotice>,
+) -> Result<(), AlertsError> {
     let owner = package_toolkit_for_rust_laravel::database::query::<M>()
         .find(id)
         .await?

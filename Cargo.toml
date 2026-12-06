@@ -15,9 +15,15 @@ categories = ["web-programming", "development-tools"]
 include = ["src/**", "database/**", "resources/**", "build.rs", "Cargo.toml", "README.md", "LICENSE.md", "CHANGELOG.md"]
 
 [features]
+## Standalone builds, tests and docs.rs only: a database driver for `laravel-rust`. The host's own
+## driver feature completes the build.
 sqlite = ["laravel-rust/database-sqlite", "package-toolkit-for-rust-laravel/sqlite"]
 postgres = ["laravel-rust/database-postgres", "package-toolkit-for-rust-laravel/postgres"]
 mysql = ["laravel-rust/database-mysql", "package-toolkit-for-rust-laravel/mysql"]
+## Owner models keyed by UUID (`ALERTS_KEY_TYPE=uuid`) instead of an integer.
+uuid-keys = []
+## Owner models keyed by ULID (`ALERTS_KEY_TYPE=ulid`) instead of an integer.
+ulid-keys = []
 
 [package.metadata.docs.rs]
 features = ["sqlite"]

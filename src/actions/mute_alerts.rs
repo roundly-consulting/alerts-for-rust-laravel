@@ -86,7 +86,7 @@ async fn update_window(silence: AlertSilence, window: &Window) -> Result<AlertSi
 /// back this insert alone.
 async fn insert(
     key: &str,
-    scope: Option<(String, i64)>,
+    scope: Option<(String, crate::OwnerId)>,
     window: &Window,
     hash: &str,
 ) -> Result<AlertSilence, AlertsError> {

@@ -6,7 +6,13 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("alerts", |table| {
             table.id();
+            // `ALERTS_KEY_TYPE`: the crate's `uuid-keys` / `ulid-keys` feature picks the column.
+            #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
             table.morphs("notifiable");
+            #[cfg(feature = "uuid-keys")]
+            table.uuid_morphs("notifiable");
+            #[cfg(feature = "ulid-keys")]
+            table.ulid_morphs("notifiable");
             table.foreign_id("health_check_id").references("health_checks").cascade_on_delete();
             table.string("status").default("failed");
             table.small_integer("escalation_level").unsigned().default("0");

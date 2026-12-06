@@ -41,7 +41,8 @@ pub struct AlertsConfig {
     #[env("ALERTS_RUN_MIGRATIONS", default = true)]
     pub run_migrations: bool,
 
-    /// The owners' key type (`ALERTS_KEY_TYPE`): only `bigint` is supported.
+    /// The owners' key type (`ALERTS_KEY_TYPE`): `bigint`, or `uuid` / `ulid` with the `uuid-keys` /
+    /// `ulid-keys` feature. It must be the type this build stores.
     #[env("ALERTS_KEY_TYPE", default = "bigint")]
     pub key_type: String,
 
@@ -162,9 +163,10 @@ impl AlertsConfig {
     ///
     /// A message naming the setting.
     pub fn validate(&self) -> Result<(), String> {
-        if self.key_type != "bigint" {
+        if self.key_type != crate::owner_key_type() {
             return Err(format!(
-                "[ALERTS_KEY_TYPE] must be \"bigint\": uuid and ulid keys are not supported by the Rust twin yet, [{}] given.",
+                "[ALERTS_KEY_TYPE] must be \"{}\", the type this build stores (enable the `uuid-keys` or `ulid-keys` feature for another), [{}] given.",
+                crate::owner_key_type(),
                 self.key_type
             ));
         }

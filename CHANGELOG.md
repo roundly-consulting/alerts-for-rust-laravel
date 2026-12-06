@@ -22,6 +22,9 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
   wiring and the opt-in `/health` endpoint.
 - `HealthCheckFailed`, `HealthCheckRecovered` and `HealthCheckEscalated` events, the
   `HealthCheckJob`, the `HasHealthChecks` host trait and the in-memory `HealthFake`.
+- UUID and ULID owner keys behind the `uuid-keys` / `ulid-keys` features (`OwnerId`,
+  `owner_key_type()`, `ALERTS_KEY_TYPE=uuid|ulid`).
+- `ModelRef`, `RefKey`, `async_trait` and the enums' `Helpers` trait re-exported at the crate root.
 
 ### Fixed
 
@@ -32,3 +35,7 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
 - A prune window reaching back before 1970 prunes nothing instead of panicking.
 - A tick that runs into the next minute no longer queues a row the next tick queues again
   (`HealthCheck::is_due_at`).
+- `health()` and the manager's database calls return an error outside a running app instead of
+  panicking.
+- Owner keys are canonical integers only: `05`, `+5` and ` 5` no longer reach another owner's
+  row.

@@ -20,7 +20,7 @@ use crate::models::{Alert, HealthCheck};
 /// let rows = server.health_checks().get().await?;
 /// ```
 #[async_trait]
-pub trait HasHealthChecks: Model<Key = i64> {
+pub trait HasHealthChecks: Model<Key = crate::OwnerId> {
     /// The model's health checks, as a reference.
     fn health_owner(&self) -> ModelRef {
         ModelRef::new(Self::META.morph, *Self::META.key.get(self))

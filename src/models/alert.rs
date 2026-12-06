@@ -20,8 +20,8 @@ pub struct Alert {
     pub id: i64,
     /// The owner's morph name.
     pub notifiable_type: String,
-    /// The owner's key.
-    pub notifiable_id: i64,
+    /// The owner's key: an integer, or a UUID / ULID with the `uuid-keys` / `ulid-keys` feature.
+    pub notifiable_id: crate::OwnerId,
     /// The health check row.
     pub health_check_id: i64,
     /// The latest failing status.
@@ -98,7 +98,7 @@ impl AlertFactory {
         create!(Alert {
             health_check: HealthCheck::factory(),
             notifiable_type: "tests",
-            notifiable_id: 1_i64,
+            notifiable_id: crate::keys::fake(fake),
             status: Status::Failed,
             message: Some(fake.sentence()),
             meta: Some(json!({})),

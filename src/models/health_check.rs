@@ -25,8 +25,8 @@ pub struct HealthCheck {
     pub id: i64,
     /// The owner's morph name.
     pub notifiable_type: String,
-    /// The owner's key.
-    pub notifiable_id: i64,
+    /// The owner's key: an integer, or a UUID / ULID with the `uuid-keys` / `ulid-keys` feature.
+    pub notifiable_id: crate::OwnerId,
     /// The check key.
     pub health_check: String,
     /// The cron expression, or `None` for an on-demand row.
@@ -64,7 +64,7 @@ impl HealthCheck {
     }
 
     /// Live rows of `owner`.
-    pub(crate) fn of_owner(owner: &ModelRef, id: i64) -> Builder<Self> {
+    pub(crate) fn of_owner(owner: &ModelRef, id: crate::OwnerId) -> Builder<Self> {
         Self::not_trashed()
             .filter(Self::notifiable_type.eq(owner.kind.as_str()))
             .filter(Self::notifiable_id.eq(id))
@@ -218,7 +218,7 @@ impl HealthCheckFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<HealthCheck> {
         create!(HealthCheck {
             notifiable_type: "tests",
-            notifiable_id: fake.number(1..=99_999),
+            notifiable_id: crate::keys::fake(fake),
             health_check: fake.slug(),
             frequency: Some("* * * * *"),
             max_attempts: 1_i64,
@@ -227,9 +227,9 @@ impl HealthCheckFactory {
         })
     }
 
-    /// Owned by `owner` (a morph name and an integer key).
+    /// Owned by `owner` (a morph name and a key).
     #[must_use]
-    pub fn for_owner(self, kind: &str, id: i64) -> Self {
+    pub fn for_owner(self, kind: &str, id: crate::OwnerId) -> Self {
         let kind = kind.to_owned();
         self.state(move |row, _| row.notifiable_type(&kind).notifiable_id(id))
     }

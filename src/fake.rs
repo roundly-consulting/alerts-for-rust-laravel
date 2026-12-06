@@ -256,7 +256,7 @@ impl HealthFake {
     ///
     /// When the provider isn't registered.
     pub async fn from_container() -> Result<Arc<Self>, AlertsError> {
-        let checks = laravel::resolve::<Checks>().await?;
+        let checks = package_toolkit_for_rust_laravel::app::resolve::<Checks>().await?;
         Ok(Self::new(Arc::<Checks>::from(checks)))
     }
 
@@ -646,7 +646,7 @@ fn write(diff: &Diff, row: &mut HealthCheck) {
 }
 
 /// An unsaved row of `owner`.
-fn unsaved_row(id: i64, owner: &ModelRef, owner_id: i64, key: &str) -> HealthCheck {
+fn unsaved_row(id: i64, owner: &ModelRef, owner_id: crate::OwnerId, key: &str) -> HealthCheck {
     HealthCheck {
         id,
         notifiable_type: owner.kind.clone(),
