@@ -36,6 +36,17 @@ pub(crate) fn of(owner: &ModelRef) -> Option<OwnerId> {
     parse(&owner.id.to_string())
 }
 
+/// A key as text, in the one spelling PHP stores and hashes (`(string) $owner->getKey()`): lower
+/// case for a UUID or ULID, so either spelling of one key is one owner.
+pub(crate) fn text(id: &OwnerId) -> String {
+    id.to_string().to_ascii_lowercase()
+}
+
+/// `owner`'s key as [`text`] spells it; the text as given when it isn't a key of this build.
+pub(crate) fn canonical(owner: &ModelRef) -> String {
+    of(owner).map_or_else(|| owner.id.to_string(), |id| text(&id))
+}
+
 /// A key from text, as [`of`] reads it.
 #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
 pub(crate) fn parse(key: &str) -> Option<OwnerId> {

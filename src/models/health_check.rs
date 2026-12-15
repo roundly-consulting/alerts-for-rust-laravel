@@ -77,7 +77,7 @@ impl HealthCheck {
 
     /// Whether it belongs to `owner`.
     pub fn is_owned_by(&self, owner: &ModelRef) -> bool {
-        self.notifiable_type == owner.kind && self.notifiable_id.to_string() == owner.id.to_string()
+        self.notifiable_type == owner.kind && crate::keys::of(owner) == Some(self.notifiable_id)
     }
 
     /// Whether it was trashed.

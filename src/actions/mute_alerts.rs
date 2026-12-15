@@ -34,10 +34,10 @@ impl MuteAlerts {
         owner: Option<&ModelRef>,
         reason: Option<&str>,
     ) -> Result<AlertSilence, AlertsError> {
-        let hash = identity::silence(key, owner);
         let scope = owner
             .map(|owner| owner_id(owner).map(|id| (owner.kind.clone(), id)))
             .transpose()?;
+        let hash = identity::silence(key, owner);
         let window = Window {
             reason: reason.map(str::to_owned),
             until,

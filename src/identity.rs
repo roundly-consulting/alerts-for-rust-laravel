@@ -18,14 +18,15 @@ use crate::php;
 pub type Discriminators = BTreeMap<String, Option<String>>;
 
 /// An immediate silence: its key and its scope (`None` = every owner). The owner's id is read
-/// as text, so an integer and a string key are one identity.
+/// as text, so an integer and a string key are one identity, and a UUID or ULID in lower case, so
+/// either spelling is one identity.
 #[must_use]
 pub fn silence(key: &str, owner: Option<&ModelRef>) -> String {
     hash(&json!([
         "alerts.silence",
         key,
         owner.map(|owner| owner.kind.clone()),
-        owner.map(|owner| owner.id.to_string()),
+        owner.map(crate::keys::canonical),
     ]))
 }
 
@@ -37,7 +38,7 @@ pub fn schedule(owner: &ModelRef, check: &str, discriminators: &Discriminators) 
     hash(&json!([
         "alerts.schedule",
         owner.kind,
-        owner.id.to_string(),
+        crate::keys::canonical(owner),
         check,
         pairs
     ]))

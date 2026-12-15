@@ -223,13 +223,17 @@ pub struct HealthFake {
 }
 
 fn scope_of(owner: &ModelRef) -> String {
-    format!("{}:{}", owner.kind, owner.id)
+    format!("{}:{}", owner.kind, crate::keys::canonical(owner))
 }
 
 fn silence_scope(silence: &AlertSilence) -> Option<String> {
-    silence
-        .notifiable_id
-        .map(|id| format!("{}:{id}", silence.notifiable_type.clone().unwrap_or_default()))
+    silence.notifiable_id.map(|id| {
+        format!(
+            "{}:{}",
+            silence.notifiable_type.clone().unwrap_or_default(),
+            crate::keys::text(&id)
+        )
+    })
 }
 
 fn not_scheduled_for(row: &HealthCheck, owner: &ModelRef) -> AlertsError {

@@ -5,8 +5,8 @@
 #![allow(missing_docs)] // Host-style fixtures.
 
 use alerts_for_rust_laravel::{
-    AlertOwner, AlertsServiceProvider, CheckResult, HasHealthChecks, InlineCheck, ModelRef, OwnerId,
-    ScheduleHealthCheck, async_trait, health, owner_key_type,
+    AlertOwner, AlertSilence, AlertsServiceProvider, CheckResult, HasHealthChecks, HealthApi, HealthFake, InlineCheck,
+    ModelRef, OwnerId, ReconfigureHealthCheck, ScheduleHealthCheck, async_trait, health, owner_key_type,
 };
 use laravel::mail::Address;
 use laravel::model::{create, model};
@@ -55,7 +55,8 @@ fn configure(key_type: &str) -> Application {
         env!("CARGO_MANIFEST_DIR"),
         AlertsServiceProvider::new()
             .owner::<Server>()
-            .check(InlineCheck::new("db", |_| async { CheckResult::failed("down") })),
+            .check(InlineCheck::new("db", |_| async { CheckResult::failed("down") }))
+            .check(InlineCheck::new("ping", |_| async { true }).unique_by(Some(["host"]))),
     )
     .with_envs([
         (
@@ -110,4 +111,47 @@ async fn an_integer_key_type_is_refused_at_boot() {
             .is_some_and(|error| error.contains(&format!("must be \"{}\"", owner_key_type()))),
         "{error:?}"
     );
+}
+
+/// One owner spelled in upper and lower case (a UUID or ULID key compares case-insensitively).
+fn spellings(server: &Server) -> (ModelRef, ModelRef) {
+    let id = server.id.to_string();
+    (
+        ModelRef::new("server", id.to_lowercase()),
+        ModelRef::new("server", id.to_uppercase()),
+    )
+}
+
+#[laravel::test(app = keyed)]
+async fn an_owner_key_in_either_case_is_one_owner(_app: Application) -> laravel::Result<()> {
+    let server = create!(Server { name: "web-1" }).await?;
+    let (lower, upper) = spellings(&server);
+    let api = health().await?;
+    api.mute_for("db", None, Some(&lower), None).await?;
+    api.mute_for("db", None, Some(&upper), None).await?;
+    assert_eq!(AlertSilence::query().count().await?, 1);
+
+    let meta = [("host".to_owned(), serde_json::json!("a"))];
+    let first = api
+        .schedule_for(&lower, ScheduleHealthCheck::new("ping").meta(meta.clone()))
+        .await?;
+    let second = api
+        .schedule_for(&upper, ScheduleHealthCheck::new("ping").meta(meta))
+        .await?;
+    assert_eq!(first.id, second.id, "one identity for both spellings");
+    api.reconfigure_for(&upper, first.clone(), ReconfigureHealthCheck::default())
+        .await?;
+    api.reconfigure_for(&lower, first, ReconfigureHealthCheck::default())
+        .await?;
+    Ok(())
+}
+
+#[laravel::test(app = keyed)]
+async fn the_fake_reads_an_owner_key_in_either_case_as_one_owner(_app: Application) -> laravel::Result<()> {
+    let server = create!(Server { name: "web-1" }).await?;
+    let (lower, upper) = spellings(&server);
+    let fake = HealthFake::from_container().await?;
+    fake.mute_for("db", None, Some(&lower), None).await?;
+    assert!(fake.muted_for("db", Some(&upper)).await?);
+    Ok(())
 }

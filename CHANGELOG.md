@@ -47,3 +47,6 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
   `decay_minutes` of 0 throttles nothing, as in PHP (it was a one-minute throttle).
 - A check's stored `exception` name is `Error` for an `io::Error` (not its `Custom`/`Os` variant),
   and an error whose `Debug` is its message no longer leaks that message's first word.
+- UUID / ULID owner keys match in either case: silences, `unique_by` schedule identities, row
+  ownership and the fake's owner scopes no longer split one owner in two (identity hashes read the
+  key lower case, as PHP does).
