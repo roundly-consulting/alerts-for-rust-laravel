@@ -214,3 +214,31 @@ async fn the_fake_mutes_prunes_and_ticks(app: Application) -> laravel::Result<()
     ));
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn the_fake_reports_when_the_open_alert_was_raised(app: Application) -> laravel::Result<()> {
+    let fake = fake(&app).await?;
+    fake.register(Arc::new(InlineCheck::new("db", |_| async {
+        CheckResult::failed("down")
+    })))?;
+    let team = common::team().await?;
+    let health = OwnerHealth::new(common::owner(&team));
+    health.run("db").await?;
+    let report = health.report(ReportScope::new()).await?;
+    assert!(report.checks[0].last_alert_at.is_some(), "{report:?}");
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_fake_refuses_a_run_for_an_unregistered_owner_type(app: Application) -> laravel::Result<()> {
+    let fake = fake(&app).await?;
+    fake.register(Arc::new(InlineCheck::new("db", |_| async {
+        CheckResult::failed("down")
+    })))?;
+    let failed = health()
+        .await?
+        .run_for(&alerts_for_rust_laravel::ModelRef::new("server", 1), "db".into())
+        .await;
+    assert!(matches!(failed, Err(AlertsError::InvalidOwner(_))), "{failed:?}");
+    Ok(())
+}

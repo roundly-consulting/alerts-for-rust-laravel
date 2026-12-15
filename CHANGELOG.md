@@ -50,3 +50,5 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
 - UUID / ULID owner keys match in either case: silences, `unique_by` schedule identities, row
   ownership and the fake's owner scopes no longer split one owner in two (identity hashes read the
   key lower case, as PHP does).
+- `HealthFake` reports the open alert's `last_alert_at`, and its runs fail with `InvalidOwner` for an
+  owner type that isn't registered, as the real pipeline does.

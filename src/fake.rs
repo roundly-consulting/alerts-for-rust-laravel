@@ -18,6 +18,7 @@ use crate::error::AlertsError;
 use crate::identity;
 use crate::models::{AlertSilence, HealthCheck, days_ago};
 use crate::options::{MUTED, MonitorOptions};
+use crate::owner::Owners;
 use crate::report::{CheckStatus, HealthReport};
 use crate::result::CheckResult;
 use crate::safe;
@@ -50,7 +51,7 @@ struct Monitor {
     row: HealthCheck,
     failures: i64,
     successes: i64,
-    open: Option<(Status, Option<String>, Map<String, Value>)>,
+    open: Option<(Status, Option<String>, Map<String, Value>, Timestamp)>,
     results: Vec<(Status, Timestamp)>,
 }
 
@@ -95,7 +96,9 @@ impl Monitor {
         if muted {
             meta.insert(MUTED.to_owned(), json!(true));
         }
-        self.open = Some((result.status, result.stored_message(), meta));
+        // An open alert follows the latest result but keeps the time it was raised.
+        let raised = self.open.as_ref().map_or_else(crate::now, |(_, _, _, raised)| *raised);
+        self.open = Some((result.status, result.stored_message(), meta, raised));
         if self.failures < options.fail_after() || muted {
             return None;
         }
@@ -118,14 +121,14 @@ impl Monitor {
         CheckStatus {
             key: self.key.clone(),
             name: self.name.clone(),
-            status: self.open.as_ref().map_or(Status::Ok, |(status, _, _)| *status),
-            last_alert_at: None,
-            message: self.open.as_ref().and_then(|(_, message, _)| message.clone()),
+            status: self.open.as_ref().map_or(Status::Ok, |(status, _, _, _)| *status),
+            last_alert_at: self.open.as_ref().map(|(_, _, _, raised)| *raised),
+            message: self.open.as_ref().and_then(|(_, message, _, _)| message.clone()),
             tags: self.tags.clone(),
             uptime,
             p95_latency_ms: None,
             muted,
-            meta: self.open.as_ref().map(|(_, _, meta)| php_array(meta.clone())),
+            meta: self.open.as_ref().map(|(_, _, meta, _)| php_array(meta.clone())),
         }
     }
 }
@@ -252,6 +255,15 @@ impl HealthFake {
             checks: checks.into(),
             state: Mutex::new(State::default()),
         })
+    }
+
+    /// Whether `owner`'s morph is a registered owner type (true when no provider registered
+    /// owners, as for a fake built outside an app).
+    async fn owner_type_registered(&self, owner: &ModelRef) -> bool {
+        match package_toolkit_for_rust_laravel::app::resolve::<Owners>().await {
+            Ok(owners) => owners.types().contains(&owner.kind),
+            Err(_) => true,
+        }
     }
 
     /// A fake over the registry in the container.
@@ -781,6 +793,12 @@ impl HealthApi for HealthFake {
         };
         let context = CheckContext { row: row.clone() };
         let (result, _) = safe::run(instance.as_ref(), &context, options.timeout(), &key).await;
+        // As the real pipeline's alert step: an owner whose type isn't registered fails a run that
+        // isn't skipped. The fake doesn't query whether the owner's row exists.
+        if result.status != Status::Skipped && !self.owner_type_registered(owner).await {
+            self.state().runs.push(key.clone());
+            return Err(AlertsError::InvalidOwner(owner.clone()));
+        }
         let row = match row {
             Some(row) => row,
             None => unsaved_row(0, owner, owner_id(owner)?, &key),
