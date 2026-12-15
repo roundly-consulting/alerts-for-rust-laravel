@@ -95,15 +95,23 @@ fn panicked(key: &str, panic: &(dyn Any + Send)) -> CheckResult {
 #[error("{0}")]
 struct PanicMessage(String);
 
-/// The error's type or variant name, read off its `Debug` form (`MyError { .. }` and
-/// `Timeout(..)` read `MyError` and `Timeout`); `Error` when it has none.
+/// The error's type or variant name: `Error` for `std::io::Error` (its `Debug` shows a variant
+/// such as `Custom` or `Os`), else read off its `Debug` form when that starts with an identifier
+/// followed by ` {`, `(` or nothing (`MyError { .. }` and `Timeout(..)` read `MyError` and
+/// `Timeout`). Anything else, such as an error whose `Debug` is its message, reads `Error`, so no
+/// word of the message is stored.
 fn kind(error: &CheckError) -> String {
+    if error.is::<std::io::Error>() {
+        return "Error".to_owned();
+    }
     let debug = format!("{error:?}");
     let name: String = debug
         .chars()
         .take_while(|character| character.is_alphanumeric() || *character == '_')
         .collect();
-    if name.is_empty() || !name.starts_with(|first: char| first.is_uppercase()) {
+    let rest = &debug[name.len()..];
+    let shaped = rest.is_empty() || rest.starts_with(" {") || rest.starts_with('(');
+    if name.is_empty() || !shaped || !name.starts_with(|first: char| first.is_uppercase()) {
         "Error".to_owned()
     } else {
         name

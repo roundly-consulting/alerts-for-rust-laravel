@@ -240,16 +240,17 @@ async fn a_timeout_a_panic_and_an_error_become_failed_results(app: Application) 
 
     let broken = health.run("broken").await?;
     assert_eq!(broken.message, "secret dsn");
-    assert_eq!(broken.meta.get("exception"), Some(&json!("Custom")));
+    // An `io::Error` is named for its type, not for the `Custom`/`Os` variant its Debug shows.
+    assert_eq!(broken.meta.get("exception"), Some(&json!("Error")));
     // The error's own text stays out of what is stored.
     let stored = broken.stored_message().unwrap_or_default();
-    assert!(stored.contains("Custom") && !stored.contains("secret"), "{stored}");
+    assert!(stored.contains("Error") && !stored.contains("secret"), "{stored}");
     let run = HealthCheckRun::query()
         .order_by(HealthCheckRun::id.desc())
         .first()
         .await?;
     let run = run.unwrap_or_else(|| panic!("a run"));
-    assert_eq!(run.meta, Some(json!({"exception": "Custom"})));
+    assert_eq!(run.meta, Some(json!({"exception": "Error"})));
     Ok(())
 }
 
@@ -378,5 +379,34 @@ async fn a_run_overlapping_an_unmonitor_opens_no_alert(app: Application) -> lara
     assert_eq!(runs(row.id).await?, 1);
     assert_eq!(Alert::open().count().await?, 0);
     mails.assert_nothing_sent();
+    Ok(())
+}
+
+/// An error whose `Debug` is its message (as `anyhow`'s is).
+struct Chatty;
+
+impl std::fmt::Debug for Chatty {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Hunter2 is the database password")
+    }
+}
+
+impl std::fmt::Display for Chatty {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Hunter2 is the database password")
+    }
+}
+
+impl std::error::Error for Chatty {}
+
+#[laravel::test(app = common::create)]
+async fn an_error_whose_debug_is_its_message_stores_no_word_of_it(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    common::register(InlineCheck::new("chatty", |_| async { Err::<bool, _>(Chatty) })).await?;
+    let team = common::team().await?;
+    let result = OwnerHealth::new(common::owner(&team)).run("chatty").await?;
+    assert_eq!(result.meta.get("exception"), Some(&json!("Error")));
+    let stored = result.stored_message().unwrap_or_default();
+    assert!(!stored.contains("Hunter2"), "{stored}");
     Ok(())
 }

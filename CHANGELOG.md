@@ -45,3 +45,5 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
   removed row.
 - A throttle above `u32::MAX` attempts notifies (it was silently never delivered), and a
   `decay_minutes` of 0 throttles nothing, as in PHP (it was a one-minute throttle).
+- A check's stored `exception` name is `Error` for an `io::Error` (not its `Custom`/`Os` variant),
+  and an error whose `Debug` is its message no longer leaks that message's first word.
