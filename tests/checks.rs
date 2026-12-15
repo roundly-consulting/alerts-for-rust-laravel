@@ -57,6 +57,37 @@ async fn the_queue_check_reads_the_backlog(app: Application) -> laravel::Result<
     Ok(())
 }
 
+laravel::db::migrations!(fn queue_migrations = "tests/queue_migrations");
+
+/// The `database` queue connection whose default queue is `critical` (`DB_QUEUE`).
+fn with_database_queue() -> Application {
+    common::configure()
+        .with_envs([("QUEUE_CONNECTION", "database"), ("DB_QUEUE", "critical")])
+        .with_migrations(queue_migrations())
+        .create()
+}
+
+#[laravel::test(app = with_database_queue)]
+async fn the_queue_check_reads_the_connections_default_queue(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let now = laravel::now().timestamp().as_second();
+    laravel::db::table("jobs")
+        .insert(laravel::db::values! {
+            queue: "critical",
+            payload: "{}",
+            attempts: 0_i64,
+            available_at: now,
+            created_at: now,
+        })
+        .await?;
+    let backlog = probe(&QueueCheck::default().max_size(0)).await;
+    assert_eq!(backlog.status, Status::Warning, "{}", backlog.message);
+    assert_eq!(backlog.meta.get("size"), Some(&json!(1)));
+    let named = probe(&QueueCheck::default().on_queue("other").max_size(0)).await;
+    assert_eq!(named.status, Status::Ok, "{}", named.message);
+    Ok(())
+}
+
 /// An app whose base path is a fresh directory holding the `local` disk's root, so the check
 /// must resolve the disk's relative root against the base path, not the working directory.
 fn with_base_path() -> Application {

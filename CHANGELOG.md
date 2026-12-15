@@ -39,3 +39,5 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
   panicking.
 - Owner keys are canonical integers only: `05`, `+5` and ` 5` no longer reach another owner's
   row.
+- `QueueCheck` without `on_queue` reads the connection's default queue (`DB_QUEUE`,
+  `REDIS_QUEUE`, …) instead of `default`.

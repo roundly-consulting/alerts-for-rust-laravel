@@ -168,7 +168,7 @@ impl QueueCheck {
         self
     }
 
-    /// Checks `queue` (`default` when unset).
+    /// Checks `queue` (the connection's default queue when unset).
     #[must_use]
     pub fn on_queue(mut self, queue: &str) -> Self {
         self.queue = Some(queue.to_owned());
@@ -183,6 +183,16 @@ impl QueueCheck {
     }
 }
 
+/// The queue a connection's jobs join when none is named (`default` for an unknown connection).
+fn default_queue(connection: &str) -> String {
+    laravel::config()
+        .section::<laravel::config::queue::Queue>()
+        .connections
+        .get(connection)
+        .map_or("default", laravel::config::queue::ConnectionConfig::queue)
+        .to_owned()
+}
+
 #[async_trait]
 impl Check for QueueCheck {
     async fn check(&self, _: &CheckContext) -> Result<CheckResult, CheckError> {
@@ -191,7 +201,8 @@ impl Check for QueueCheck {
             .connection
             .clone()
             .unwrap_or_else(|| manager.default_connection().to_owned());
-        let queue = self.queue.clone().unwrap_or_else(|| "default".to_owned());
+        // As PHP's `Queue::connection($c)->size(null)`: the connection's own default queue.
+        let queue = self.queue.clone().unwrap_or_else(|| default_queue(&connection));
         let size = match manager.sizes(&connection, &queue).await {
             Ok(sizes) => sizes.map_or_default(|sizes| sizes.total()),
             Err(error) => {
