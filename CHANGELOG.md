@@ -43,3 +43,5 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
   `REDIS_QUEUE`, …) instead of `default`.
 - A run that overlaps an unmonitor of its row no longer opens (and mails about) a new alert on the
   removed row.
+- A throttle above `u32::MAX` attempts notifies (it was silently never delivered), and a
+  `decay_minutes` of 0 throttles nothing, as in PHP (it was a one-minute throttle).

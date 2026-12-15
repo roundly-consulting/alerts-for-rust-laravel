@@ -253,24 +253,25 @@ const MAX_DECAY_MINUTES: i64 = i32::MAX as i64;
 /// `decay_minutes` for one check, recipient and row (PHP's `RateLimiter::attempt` key). As in PHP,
 /// only a delivery counts: the throttle is checked first and spent after the send succeeded, so a
 /// failed send is tried again on the next failing run. A throttle of 0 attempts never delivers
-/// (PHP's `tooManyAttempts($key, 0)`).
+/// (PHP's `tooManyAttempts($key, 0)`), and a decay of 0 minutes never holds a delivery back.
 async fn deliver<M: AlertOwner>(
     owner: &M,
     recipient: &M::Recipient,
     reference: &ModelRef,
     notice: &AlertNotice,
 ) -> laravel::Result<()> {
-    let Ok(max_attempts) = u32::try_from(notice.row.max_attempts) else {
-        return Ok(());
-    };
-    if max_attempts == 0 {
+    if notice.row.max_attempts <= 0 {
         return Ok(());
     }
+    // A zero decay keeps no throttle: PHP's `RateLimiter::attempt` never stores a hit that
+    // expires at once, so every run delivers.
+    if notice.row.decay_minutes <= 0 {
+        return owner.send_alert(recipient, notice).await;
+    }
+    // More attempts than the limiter counts can't be spent in practice: the most it holds.
+    let max_attempts = u32::try_from(notice.row.max_attempts).unwrap_or(u32::MAX);
     let key = format!("{}{}:{}:{}", notice.check, reference.kind, reference.id, notice.row.id);
-    let limit = Limit::per(
-        max_attempts,
-        notice.row.decay_minutes.clamp(1, MAX_DECAY_MINUTES).minutes(),
-    );
+    let limit = Limit::per(max_attempts, notice.row.decay_minutes.min(MAX_DECAY_MINUTES).minutes());
     if rate_limit::check(&key, limit).await?.is_err() {
         return Ok(());
     }

@@ -51,6 +51,36 @@ async fn a_huge_decay_never_panics(_app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+#[laravel::test(app = common::create)]
+async fn a_throttle_above_u32_still_notifies(_app: Application) -> laravel::Result<()> {
+    if std::env::var("DB_CONNECTION").is_ok_and(|connection| connection != "sqlite") {
+        // PostgreSQL's integer column refuses it before any notification.
+        return Ok(());
+    }
+    let mails = mail::fake();
+    common::register(failing("db").throttle(5_000_000_000, 1)).await?;
+    let team = common::team().await?;
+    member(&team, "ana@example.com", "member").await?;
+    OwnerHealth::new(common::owner(&team)).run("db").await?;
+    mails.assert_sent_times::<HealthCheckFailedMail>(1);
+    Ok(())
+}
+
+/// A zero decay keeps no throttle (PHP's `RateLimiter::attempt` with 0 decay seconds never
+/// stores the hit), so every failing run notifies.
+#[laravel::test(app = common::create)]
+async fn a_zero_decay_throttles_nothing(_app: Application) -> laravel::Result<()> {
+    let mails = mail::fake();
+    common::register(failing("db").throttle(1, 0)).await?;
+    let team = common::team().await?;
+    member(&team, "ana@example.com", "member").await?;
+    let health = OwnerHealth::new(common::owner(&team));
+    health.run("db").await?;
+    health.run("db").await?;
+    mails.assert_sent_times::<HealthCheckFailedMail>(2);
+    Ok(())
+}
+
 static SENT: AtomicUsize = AtomicUsize::new(0);
 static FIRST_FAILS: AtomicBool = AtomicBool::new(true);
 
