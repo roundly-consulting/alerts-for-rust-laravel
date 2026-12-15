@@ -40,6 +40,9 @@ enum MonitorId {
     OnDemand(String),
 }
 
+/// A monitor's open alert: its status, stored message and meta, and when it was raised.
+type OpenAlert = (Status, Option<String>, Map<String, Value>, Timestamp);
+
 /// The in-memory stand-in for one monitor: the counters and the open alert the real pipeline
 /// keeps in the database, driven by the same gates.
 #[derive(Debug, Clone)]
@@ -51,7 +54,7 @@ struct Monitor {
     row: HealthCheck,
     failures: i64,
     successes: i64,
-    open: Option<(Status, Option<String>, Map<String, Value>, Timestamp)>,
+    open: Option<OpenAlert>,
     results: Vec<(Status, Timestamp)>,
 }
 

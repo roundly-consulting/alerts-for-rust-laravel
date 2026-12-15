@@ -38,7 +38,7 @@ pub(crate) fn of(owner: &ModelRef) -> Option<OwnerId> {
 
 /// A key as text, in the one spelling PHP stores and hashes (`(string) $owner->getKey()`): lower
 /// case for a UUID or ULID, so either spelling of one key is one owner.
-pub(crate) fn text(id: &OwnerId) -> String {
+pub(crate) fn text(id: impl std::fmt::Display) -> String {
     id.to_string().to_ascii_lowercase()
 }
 

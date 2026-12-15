@@ -70,7 +70,7 @@ fn with_database_queue() -> Application {
 #[laravel::test(app = with_database_queue)]
 async fn the_queue_check_reads_the_connections_default_queue(app: Application) -> laravel::Result<()> {
     let _ = &app;
-    let now = laravel::now().timestamp().as_second();
+    let now = laravel::now().timestamp();
     laravel::db::table("jobs")
         .insert(laravel::db::values! {
             queue: "critical",
