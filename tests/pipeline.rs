@@ -350,3 +350,33 @@ async fn a_trashed_or_closed_alert_gives_its_slot_up(app: Application) -> larave
     assert_eq!(Alert::query().count().await?, 2);
     Ok(())
 }
+
+/// A run that overlaps an unmonitor (the row was trashed while the check ran) records its run but
+/// opens no alert on the removed row and mails nobody.
+#[laravel::test(app = common::create)]
+async fn a_run_overlapping_an_unmonitor_opens_no_alert(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let mails = mail::fake();
+    common::register(InlineCheck::new("db", |context| async move {
+        if let Some(row) = context.row {
+            let owner = row.owner();
+            OwnerHealth::new(owner)
+                .unmonitor(CheckTarget::Row(Box::new(row)))
+                .await
+                .unwrap_or_else(|error| panic!("{error}"));
+        }
+        CheckResult::failed("down")
+    }))
+    .await?;
+    let team = common::team().await?;
+    common::member(&team, "ana@example.com", "member").await?;
+    let row = team.monitor(ScheduleHealthCheck::new("db")).await?;
+    let result = OwnerHealth::new(common::owner(&team))
+        .run(CheckTarget::Row(Box::new(row.clone())))
+        .await?;
+    assert_eq!(result.status, Status::Failed);
+    assert_eq!(runs(row.id).await?, 1);
+    assert_eq!(Alert::open().count().await?, 0);
+    mails.assert_nothing_sent();
+    Ok(())
+}

@@ -41,3 +41,5 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
   row.
 - `QueueCheck` without `on_queue` reads the connection's default queue (`DB_QUEUE`,
   `REDIS_QUEUE`, …) instead of `default`.
+- A run that overlaps an unmonitor of its row no longer opens (and mails about) a new alert on the
+  removed row.

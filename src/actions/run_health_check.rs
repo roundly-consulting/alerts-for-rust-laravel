@@ -56,6 +56,11 @@ impl RunHealthCheck {
             return Ok(result);
         }
         let row = update_counters(row, &result).await?;
+        // A row unmonitored while this run was in flight: its alerts were closed with it, so this
+        // run must not open (or notify about) a new one.
+        if row.is_trashed() {
+            return Ok(result);
+        }
         let muted = self.is_muted(&row, check.as_ref()).await?;
         if result.is_ok() {
             self.handle_recovery(&row, &options, muted).await?;
