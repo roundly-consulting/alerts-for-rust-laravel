@@ -44,7 +44,7 @@ pub(crate) fn text(id: impl std::fmt::Display) -> String {
 
 /// `owner`'s key as [`text`] spells it; the text as given when it isn't a key of this build.
 pub(crate) fn canonical(owner: &ModelRef) -> String {
-    of(owner).map_or_else(|| owner.id.to_string(), |id| text(&id))
+    of(owner).map_or_else(|| owner.id.to_string(), text)
 }
 
 /// A key from text, as [`of`] reads it.

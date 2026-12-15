@@ -237,7 +237,7 @@ fn silence_scope(silence: &AlertSilence) -> Option<String> {
         format!(
             "{}:{}",
             silence.notifiable_type.clone().unwrap_or_default(),
-            crate::keys::text(&id)
+            crate::keys::text(id)
         )
     })
 }
