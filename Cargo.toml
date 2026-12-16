@@ -29,11 +29,11 @@ ulid-keys = []
 features = ["sqlite"]
 
 [dependencies]
-enums-for-rust-laravel = { version = "0.1", path = "../enums-for-rust-laravel" }
+enums-for-rust-laravel = { version = "0.1" }
 futures-util = "0.3"
 hex = "0.4"
 laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel", features = ["database"] }
+package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
@@ -45,7 +45,7 @@ rustix = { version = "1", features = ["fs"] }
 
 [dev-dependencies]
 laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel", features = ["schema"] }
+testing-for-rust-laravel = { version = "0.1", features = ["schema"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints.rust]
