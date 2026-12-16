@@ -14,9 +14,10 @@ pub type OwnerId = i64;
 /// An owner's key (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type OwnerId = laravel::str::Uuid;
-/// An owner's key (the `ulid-keys` feature).
+/// An owner's key (the `ulid-keys` feature), bound and stored lower case as PHP's `HasUlids`
+/// writes it.
 #[cfg(feature = "ulid-keys")]
-pub type OwnerId = laravel::str::Ulid;
+pub type OwnerId = package_toolkit_for_rust_laravel::ulid::LowerUlid;
 
 /// The owner key type this build stores: `bigint`, `uuid` or `ulid` (`ALERTS_KEY_TYPE`).
 #[must_use]
@@ -75,7 +76,7 @@ pub(crate) fn fake(fake: &mut Faker) -> OwnerId {
 /// A fake owner key, for the factories.
 #[cfg(feature = "ulid-keys")]
 pub(crate) fn fake(fake: &mut Faker) -> OwnerId {
-    fake.ulid()
+    fake.ulid().into()
 }
 
 #[cfg(test)]

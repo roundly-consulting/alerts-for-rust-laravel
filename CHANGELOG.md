@@ -29,6 +29,9 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
 ### Changed
 
 - Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`.
+- With `ulid-keys`, owner keys are the toolkit's `LowerUlid`: `notifiable_id` is bound and stored
+  lower case, as PHP's `HasUlids` writes it, so rows the PHP twin wrote match on PostgreSQL and
+  SQLite.
 
 ### Fixed
 

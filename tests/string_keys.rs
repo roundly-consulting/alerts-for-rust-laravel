@@ -155,3 +155,30 @@ async fn the_fake_reads_an_owner_key_in_either_case_as_one_owner(_app: Applicati
     assert!(fake.muted_for("db", Some(&upper)).await?);
     Ok(())
 }
+
+/// Q28: a ULID owner key is bound and stored lower case, as PHP's `HasUlids` writes it, so rows the
+/// PHP twin wrote match.
+#[cfg(feature = "ulid-keys")]
+#[laravel::test(app = keyed)]
+async fn ulid_owner_keys_are_stored_lower_case(_app: Application) -> laravel::Result<()> {
+    let server = create!(Server { name: "web-1" }).await?;
+    server.monitor(ScheduleHealthCheck::new("db")).await?;
+    let owner = ModelRef::new("server", server.id.to_string().to_uppercase());
+    health().await?.mute_for("db", None, Some(&owner), None).await?;
+
+    let servers: Vec<String> = laravel::db::table("servers").select(["id"]).pluck("id").await?;
+    let checks: Vec<String> = laravel::db::table("health_checks")
+        .select(["notifiable_id"])
+        .pluck("notifiable_id")
+        .await?;
+    let silences: Vec<String> = laravel::db::table("alert_silences")
+        .select(["notifiable_id"])
+        .pluck("notifiable_id")
+        .await?;
+    let lower = servers[0].to_lowercase();
+    assert_eq!(servers, vec![lower.clone()]);
+    assert_eq!(checks, vec![lower.clone()]);
+    assert_eq!(silences, vec![lower]);
+    assert_eq!(server.health_checks().count().await?, 1);
+    Ok(())
+}
