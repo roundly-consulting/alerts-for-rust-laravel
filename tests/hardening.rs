@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use alerts_for_rust_laravel::actions::{LAST_TICK, PruneAlertSilences, PruneHealthCheckRuns};
 use alerts_for_rust_laravel::{
     AlertNotice, AlertOwner, AlertsServiceProvider, CheckResult, HasHealthChecks, HealthApi, HealthCheckFailedMail,
-    HealthCheckRun, HealthFake, InlineCheck, OwnerHealth, ScheduleHealthCheck, Status,
+    HealthCheckRun, HealthFake, InlineCheck, OwnerHealth, ScheduleHealthCheck, SoftDeletable, Status,
 };
 use common::{User, member};
 use laravel::mail;
@@ -111,6 +111,8 @@ impl AlertOwner for FlakyTeam {
         Ok(())
     }
 }
+
+impl SoftDeletable for FlakyTeam {}
 
 fn with_flaky_owner() -> Application {
     common::configure_with(

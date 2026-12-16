@@ -143,3 +143,16 @@ async fn the_prune_commands_refuse_a_bad_window(app: Application) -> laravel::Re
         .assert_error_output_contains("more than 2 day(s) ago");
     Ok(())
 }
+
+/// Q25: `--notifiable` doesn't find a trashed owner, as PHP's `query()->find()` under `SoftDeletes`.
+#[laravel::test(app = common::create)]
+async fn a_trashed_notifiable_is_not_found(app: Application) -> laravel::Result<()> {
+    common::register(InlineCheck::new("db", |_| async { true })).await?;
+    let team = common::team().await?;
+    common::trash(&team).await?;
+    app.command(&format!("alerts:check db --notifiable=team:{}", team.id))
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains(&format!("No [team] found with id [{}].", team.id));
+    Ok(())
+}

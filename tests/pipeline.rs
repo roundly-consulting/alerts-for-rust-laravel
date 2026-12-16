@@ -410,3 +410,21 @@ async fn an_error_whose_debug_is_its_message_stores_no_word_of_it(app: Applicati
     assert!(!stored.contains("Hunter2"), "{stored}");
     Ok(())
 }
+
+/// Q25: a trashed owner fails the alert step, as PHP's `$healthCheck->notifiable` (a `morphTo` under
+/// the owner's `SoftDeletes` scope) is null there.
+#[laravel::test(app = common::create)]
+async fn a_row_of_a_trashed_owner_fails_its_alert_step(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let mails = mail::fake();
+    common::register(InlineCheck::new("ping", |_| async { false })).await?;
+    let team = common::team().await?;
+    common::member(&team, "ops@example.com", "member").await?;
+    let row = team.monitor(ScheduleHealthCheck::new("ping")).await?;
+    common::trash(&team).await?;
+    let failed = OwnerHealth::new(common::owner(&team)).run(row).await;
+    assert!(matches!(failed, Err(AlertsError::InvalidOwner(_))), "{failed:?}");
+    assert_eq!(Alert::query().count().await?, 0);
+    mails.assert_nothing_sent();
+    Ok(())
+}

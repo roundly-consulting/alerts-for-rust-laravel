@@ -3,7 +3,8 @@
 mod common;
 
 use alerts_for_rust_laravel::{
-    AlertOwner, AlertsServiceProvider, DatabaseCheck, HasHealthChecks, HttpPingCheck, ReportScope, async_trait, health,
+    AlertOwner, AlertsServiceProvider, DatabaseCheck, HasHealthChecks, HttpPingCheck, ReportScope, SoftDeletable,
+    async_trait, health,
 };
 use common::User;
 use laravel::foundation::ApplicationBuilder;
@@ -31,6 +32,7 @@ impl AlertOwner for Team {
 }
 
 impl HasHealthChecks for Team {}
+impl SoftDeletable for Team {} // or `const DELETED_AT` for a soft-deleted model
 
 #[rustfmt::skip]
 fn configure() -> ApplicationBuilder {

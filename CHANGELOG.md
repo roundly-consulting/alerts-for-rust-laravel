@@ -32,6 +32,9 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
 - With `ulid-keys`, owner keys are the toolkit's `LowerUlid`: `notifiable_id` is bound and stored
   lower case, as PHP's `HasUlids` writes it, so rows the PHP twin wrote match on PostgreSQL and
   SQLite.
+- `AlertOwner` now requires `SoftDeletable` (re-exported from the toolkit). A trashed owner is no
+  owner: its rows fail the alert step with `InvalidOwner` and `alerts:check --notifiable` doesn't find
+  it, as PHP's `notifiable` relation and `query()->find()` under `SoftDeletes`.
 
 ### Fixed
 

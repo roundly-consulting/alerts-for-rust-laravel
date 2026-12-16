@@ -6,7 +6,7 @@
 
 use alerts_for_rust_laravel::{
     AlertOwner, AlertSilence, AlertsServiceProvider, CheckResult, HasHealthChecks, HealthApi, HealthFake, InlineCheck,
-    ModelRef, OwnerId, ReconfigureHealthCheck, ScheduleHealthCheck, async_trait, health, owner_key_type,
+    ModelRef, OwnerId, ReconfigureHealthCheck, ScheduleHealthCheck, SoftDeletable, async_trait, health, owner_key_type,
 };
 use laravel::mail::Address;
 use laravel::model::{create, model};
@@ -49,6 +49,8 @@ impl AlertOwner for Server {
 }
 
 impl HasHealthChecks for Server {}
+
+impl SoftDeletable for Server {}
 
 fn configure(key_type: &str) -> Application {
     testing_for_rust_laravel::app::configure(

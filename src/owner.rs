@@ -11,6 +11,7 @@ use laravel::model::Model;
 use laravel::notification::ReceivesMail;
 use laravel::rate_limit::{self, Limit};
 use laravel::time::ToSpan;
+use package_toolkit_for_rust_laravel::database::{SoftDeletable, query_without_trashed};
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use package_toolkit_for_rust_laravel::{async_trait, translation};
 use serde_json::{Value, json};
@@ -119,7 +120,8 @@ impl Mailable for HealthCheckFailedMail {
 }
 
 /// A host model that owns health checks: it names the recipients of each escalation group and
-/// delivers the alert.
+/// delivers the alert. A trashed owner ([`SoftDeletable`]: its `DELETED_AT` column set) is no
+/// owner, as PHP's `notifiable` relation under `SoftDeletes` finds none.
 ///
 /// ```ignore
 /// #[async_trait]
@@ -134,10 +136,12 @@ impl Mailable for HealthCheckFailedMail {
 ///     }
 /// }
 ///
+/// impl SoftDeletable for Server {} // or `const DELETED_AT` for a soft-deleted model
+///
 /// providers.add(AlertsServiceProvider::new().owner::<Server>());
 /// ```
 #[async_trait]
-pub trait AlertOwner: Model<Key = OwnerId> {
+pub trait AlertOwner: Model<Key = OwnerId> + SoftDeletable {
     /// Who receives alerts.
     type Recipient: Model + ReceivesMail;
 
@@ -178,14 +182,7 @@ impl Owners {
     /// Registers `M` under its morph name.
     pub fn register<M: AlertOwner>(&self) {
         let entry = OwnerEntry {
-            exists: Arc::new(|id| {
-                Box::pin(async move {
-                    Ok(package_toolkit_for_rust_laravel::database::query::<M>()
-                        .find(id)
-                        .await?
-                        .is_some())
-                })
-            }),
+            exists: Arc::new(|id| Box::pin(async move { Ok(find::<M>(id).await?.is_some()) })),
             notify: Arc::new(|id, group, notice| Box::pin(notify::<M>(id, group, notice))),
         };
         if let Ok(mut entries) = self.entries.write() {
@@ -224,13 +221,17 @@ impl Owners {
     }
 }
 
+/// The owner `id` when its row exists and isn't trashed (PHP's `morphTo` under `SoftDeletes`).
+async fn find<M: AlertOwner>(id: OwnerId) -> laravel::Result<Option<M>> {
+    query_without_trashed::<M>().filter(M::META.key.eq(id)).first().await
+}
+
 async fn notify<M: AlertOwner>(
     id: OwnerId,
     group: Option<String>,
     notice: Arc<AlertNotice>,
 ) -> Result<(), AlertsError> {
-    let owner = package_toolkit_for_rust_laravel::database::query::<M>()
-        .find(id)
+    let owner = find::<M>(id)
         .await?
         .ok_or_else(|| AlertsError::InvalidOwner(notice.row.owner()))?;
     let recipients = owner.alert_recipients(group.as_deref()).await?;

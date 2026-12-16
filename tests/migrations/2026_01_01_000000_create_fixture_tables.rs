@@ -6,6 +6,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("name").default("team");
             table.timestamps();
+            table.timestamp("deleted_at").nullable();
         })
         .await?;
     tx.schema()

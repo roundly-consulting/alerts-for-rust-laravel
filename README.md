@@ -45,7 +45,8 @@ notified:
 
 ```rust
 use alerts_for_rust_laravel::{
-    AlertOwner, AlertsServiceProvider, DatabaseCheck, HasHealthChecks, HttpPingCheck, ReportScope, async_trait, health,
+    AlertOwner, AlertsServiceProvider, DatabaseCheck, HasHealthChecks, HttpPingCheck, ReportScope, SoftDeletable,
+    async_trait, health,
 };
 
 #[async_trait]
@@ -58,6 +59,7 @@ impl AlertOwner for Team {
 }
 
 impl HasHealthChecks for Team {}
+impl SoftDeletable for Team {} // or `const DELETED_AT` for a soft-deleted model
 
 providers.add(
     AlertsServiceProvider::new()

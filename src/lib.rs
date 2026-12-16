@@ -63,6 +63,8 @@ pub use models::{Alert, AlertSilence, HealthCheck, HealthCheckRun};
 pub use owner::{AlertNotice, AlertOwner, HealthCheckFailedMail, Owners};
 /// `#[async_trait]`, for implementing [`Check`] and [`AlertOwner`] on host types.
 pub use package_toolkit_for_rust_laravel::async_trait;
+/// The host-model soft-delete hook every [`AlertOwner`] implements (`impl SoftDeletable for Team {}`).
+pub use package_toolkit_for_rust_laravel::database::SoftDeletable;
 /// The owner reference the API takes, and the trait behind the enums' `label()` / `to_options()`,
 /// so hosts add neither crate for them.
 pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};

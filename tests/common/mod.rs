@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use alerts_for_rust_laravel::{AlertOwner, AlertsServiceProvider, Check, HasHealthChecks, health};
+use alerts_for_rust_laravel::{AlertOwner, AlertsServiceProvider, Check, HasHealthChecks, SoftDeletable, health};
 use laravel::foundation::ApplicationBuilder;
 use laravel::mail::Address;
 use laravel::model::{create, model};
@@ -62,6 +62,11 @@ impl AlertOwner for Team {
 
 impl HasHealthChecks for Team {}
 
+/// Soft-deleted, as a PHP model with `SoftDeletes`; the model doesn't map the column.
+impl SoftDeletable for Team {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
+}
+
 pub fn provider() -> AlertsServiceProvider {
     AlertsServiceProvider::new().owner::<Team>().routes()
 }
@@ -114,5 +119,17 @@ pub fn owner(team: &Team) -> ModelRef {
 
 pub async fn register(check: impl Check) -> laravel::Result<()> {
     health().await?.register(Arc::new(check))?;
+    Ok(())
+}
+
+/// Trashes `team` as PHP's `SoftDeletes` does: `deleted_at` set, the row kept.
+pub async fn trash(team: &Team) -> laravel::Result<()> {
+    laravel::db::default_connection()?
+        .query(laravel::db::AssertSqlSafe(format!(
+            "update teams set deleted_at = CURRENT_TIMESTAMP where id = {}",
+            team.id
+        )))
+        .statement()
+        .await?;
     Ok(())
 }
