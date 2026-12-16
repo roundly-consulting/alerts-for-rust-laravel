@@ -175,10 +175,10 @@ fn stores_details() -> bool {
     laravel::config().section::<AlertsConfig>().store_exception_details
 }
 
-/// `class_basename`: the part after the last `\`, `/` or `::`.
+/// `class_basename` (the toolkit's) after any Rust path: the part after the last `\`, `/` or `::`.
 pub(crate) fn basename(kind: &str) -> &str {
     let kind = kind.rsplit("::").next().unwrap_or(kind);
-    kind.rsplit(['\\', '/']).next().unwrap_or(kind)
+    package_toolkit_for_rust_laravel::reference::class_basename(kind)
 }
 
 /// The short type name of `T` (`std::io::Error` reads `Error`).
