@@ -1,8 +1,8 @@
 //! The `health_check_runs` table: the run history behind uptime and p95 latency.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("health_check_runs", |table| {
             table.id();

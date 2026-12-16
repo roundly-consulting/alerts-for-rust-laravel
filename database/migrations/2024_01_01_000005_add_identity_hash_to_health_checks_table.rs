@@ -1,9 +1,9 @@
 //! The identity of a schedule of a check with a `unique_by`: the unique index makes scheduling
 //! the same thing twice update the one live row.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .alter("health_checks", |table| {
             table.char("identity_hash").length(64).nullable();

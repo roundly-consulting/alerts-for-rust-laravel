@@ -26,6 +26,10 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
   `owner_key_type()`, `ALERTS_KEY_TYPE=uuid|ulid`).
 - `ModelRef`, `RefKey`, `async_trait` and the enums' `Helpers` trait re-exported at the crate root.
 
+### Changed
+
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`.
+
 ### Fixed
 
 - A throttle of 0 attempts notifies nobody instead of panicking, and a huge `decay_minutes` is
