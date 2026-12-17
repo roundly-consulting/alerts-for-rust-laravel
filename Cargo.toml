@@ -1,6 +1,6 @@
 [package]
 name = "alerts-for-rust-laravel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Health checks, alerts with flap gates and escalation, silences and a health endpoint for Laravel Rust."
@@ -29,11 +29,11 @@ ulid-keys = []
 features = ["sqlite"]
 
 [dependencies]
-enums-for-rust-laravel = { version = "0.1" }
+enums-for-rust-laravel = { version = "0.2" }
 futures-util = "0.3"
 hex = "0.4"
-laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
+laravel-rust = { version = "0.4", default-features = false, features = ["database"] }
+package-toolkit-for-rust-laravel = { version = "0.2", features = ["database"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
@@ -44,8 +44,8 @@ tokio = { version = "1", features = ["time"] }
 rustix = { version = "1", features = ["fs"] }
 
 [dev-dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1", features = ["schema"] }
+laravel-rust = { version = "0.4", default-features = false, features = ["database-sqlite"] }
+testing-for-rust-laravel = { version = "0.2", features = ["schema"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints.rust]

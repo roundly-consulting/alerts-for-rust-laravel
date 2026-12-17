@@ -4,6 +4,15 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- Builds on Laravel Rust 0.4 (`laravel-rust = "0.4"`) and the 0.2 roundly crates.
+- **Breaking:** with `ulid-keys`, `OwnerId` is `laravel::str::Ulid` (the toolkit's `LowerUlid` is gone).
+  It still binds, stores and prints lower case, as PHP's `HasUlids` writes it; a mixed-case owner key
+  stays refused (now pinned).
+
 ## 0.1.0 - 2026-12-16
 
 ### Added

@@ -17,7 +17,7 @@ pub type OwnerId = laravel::str::Uuid;
 /// An owner's key (the `ulid-keys` feature), bound and stored lower case as PHP's `HasUlids`
 /// writes it.
 #[cfg(feature = "ulid-keys")]
-pub type OwnerId = package_toolkit_for_rust_laravel::ulid::LowerUlid;
+pub type OwnerId = laravel::str::Ulid;
 
 /// The owner key type this build stores: `bigint`, `uuid` or `ulid` (`ALERTS_KEY_TYPE`).
 #[must_use]
@@ -55,10 +55,17 @@ pub(crate) fn parse(key: &str) -> Option<OwnerId> {
 }
 
 /// A key from text, as [`of`] reads it.
-#[cfg(any(feature = "ulid-keys", feature = "uuid-keys"))]
+#[cfg(feature = "uuid-keys")]
 pub(crate) fn parse(key: &str) -> Option<OwnerId> {
     let _ = parse_int_key;
     key.parse().ok()
+}
+
+/// A key from text, as [`of`] reads it: all lower or all upper case, never mixed.
+#[cfg(feature = "ulid-keys")]
+pub(crate) fn parse(key: &str) -> Option<OwnerId> {
+    let _ = parse_int_key;
+    package_toolkit_for_rust_laravel::ulid::parse_one_case(key)
 }
 
 /// A fake owner key, for the factories.
@@ -76,7 +83,7 @@ pub(crate) fn fake(fake: &mut Faker) -> OwnerId {
 /// A fake owner key, for the factories.
 #[cfg(feature = "ulid-keys")]
 pub(crate) fn fake(fake: &mut Faker) -> OwnerId {
-    fake.ulid().into()
+    fake.ulid()
 }
 
 #[cfg(test)]
@@ -104,6 +111,8 @@ mod tests {
     #[test]
     fn ulid_keys() {
         assert!(parse("01HZY3M5Q8V2N4K6R9T0W1X2Y3").is_some());
+        assert_eq!(parse("01hzy3m5q8v2n4k6r9t0w1x2y3"), parse("01HZY3M5Q8V2N4K6R9T0W1X2Y3"));
+        assert!(parse("01HZY3M5Q8V2N4K6R9T0W1x2y3").is_none(), "mixed case");
         assert!(parse("5").is_none());
         assert_eq!(owner_key_type(), "ulid");
     }
