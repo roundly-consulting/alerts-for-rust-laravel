@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use alerts_for_rust_laravel::events::{HealthCheckEscalated, HealthCheckFailed, HealthCheckRecovered};
 use alerts_for_rust_laravel::{
     Alert, AlertsError, CheckResult, CheckTarget, HasHealthChecks, HealthCheck, HealthCheckFailedMail, HealthCheckRun,
-    InlineCheck, OwnerHealth, ScheduleHealthCheck, Silences, Status, escalation,
+    InlineCheck, ModelRef, OwnerHealth, Owners, ScheduleHealthCheck, Silences, Status, escalation,
 };
 use laravel::event;
 use laravel::mail;
@@ -426,5 +426,21 @@ async fn a_row_of_a_trashed_owner_fails_its_alert_step(app: Application) -> lara
     assert!(matches!(failed, Err(AlertsError::InvalidOwner(_))), "{failed:?}");
     assert_eq!(Alert::query().count().await?, 0);
     mails.assert_nothing_sent();
+    Ok(())
+}
+
+/// The owner lookup another crate runs before it hands alerts an owner: a live owner of a
+/// registered type exists; a trashed, missing or unregistered one, or a non-canonical key, doesn't.
+#[laravel::test(app = common::create)]
+async fn the_owner_registry_says_whether_an_owner_exists(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let owners = laravel::resolve::<Owners>().await?;
+    let team = common::team().await?;
+    assert!(owners.exists(&common::owner(&team)).await?);
+    assert!(!owners.exists(&ModelRef::new("team", team.id + 1)).await?);
+    assert!(!owners.exists(&ModelRef::new("server", team.id)).await?);
+    assert!(!owners.exists(&ModelRef::new("team", format!("0{}", team.id))).await?);
+    common::trash(&team).await?;
+    assert!(!owners.exists(&common::owner(&team)).await?);
     Ok(())
 }

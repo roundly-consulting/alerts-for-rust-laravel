@@ -4,6 +4,14 @@ All notable changes to `alerts-for-rust-laravel` are documented in this file. Th
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `Owners::exists(&ModelRef)` is public: whether an owner is a registered type whose row exists
+  and isn't trashed. Crates that read an owner from their own rows ask it before they run alerts
+  for it, so a trashed or deleted owner is skipped instead of failing with `InvalidOwner`.
+
 ## 0.2.0 - 2026-12-17
 
 ### Changed

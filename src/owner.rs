@@ -201,8 +201,24 @@ impl Owners {
         self.entries.read().ok().and_then(|entries| entries.get(kind).cloned())
     }
 
-    /// Whether `owner` is a registered type whose row exists.
-    pub(crate) async fn exists(&self, owner: &ModelRef) -> Result<bool, AlertsError> {
+    /// Whether `owner` is an owner alerts can run for: a registered type whose row exists and isn't
+    /// trashed (PHP's `morphTo` under the owner's `SoftDeletes` scope). `false` for an unregistered
+    /// type or a key this build doesn't store (a non-canonical integer such as `"05"`).
+    ///
+    /// Another crate asks this before it hands alerts an owner it read from its own rows, so a gone
+    /// owner is skipped as PHP's null relation is, instead of failing the run.
+    ///
+    /// ```ignore
+    /// let owners = laravel::resolve::<Owners>().await?;
+    /// if owners.exists(&ModelRef::new("team", 5)).await? {
+    ///     OwnerHealth::new(ModelRef::new("team", 5)).run("ping").await?;
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// When the owner's row can't be read.
+    pub async fn exists(&self, owner: &ModelRef) -> Result<bool, AlertsError> {
         let (Some(entry), Some(id)) = (self.entry(&owner.kind), crate::keys::of(owner)) else {
             return Ok(false);
         };
